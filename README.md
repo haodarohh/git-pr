@@ -1,29 +1,46 @@
 # git-pr
 
-`git-pr` is a small Git subcommand for printing the GitHub Pull Request URL for the current branch.
+`git-pr` is a small Git subcommand for printing the Pull/Merge Request URL for the current branch.
 
 ## Goal
 
-Run it inside a Git repository and get the matching PR link back:
+Run it inside a Git repository and get the matching PR/MR link back:
 
 ```sh
 git pr
 # https://github.com/OWNER/REPO/pull/123
+
+git pr gitlab
+# https://gitlab.example.com/OWNER/REPO/-/merge_requests/456
 ```
 
 Initial scope is intentionally narrow:
 
-- GitHub only.
+- GitHub Pull Requests and GitLab Merge Requests.
 - Current repository and current branch by default.
-- Return only the PR URL on stdout so it is easy to copy or pipe.
+- Remote selection defaults to `origin`, with optional explicit remote selection.
+- Return only the PR/MR URL on stdout so it is easy to copy or pipe.
 - Behave like a normal `git-*` executable so Git can invoke it as `git pr`.
 - Reuse the existing `git url`/`git-url` helper for repository URL normalization instead of duplicating that logic.
-- Use the old `git prid` idea as the initial PR-number lookup, but resolve the current branch's configured upstream branch tip first so local stale branches still work.
 
 ## Usage
 
 ```sh
 git pr
+```
+
+Equivalent to looking on `origin`:
+
+```sh
+git pr origin
+```
+
+Select another remote:
+
+```sh
+git pr gitlab
+git pr --remote gitlab
+git pr -r gitlab
 ```
 
 On success, stdout contains exactly one URL:
@@ -32,32 +49,41 @@ On success, stdout contains exactly one URL:
 https://github.com/OWNER/REPO/pull/123
 ```
 
+or for GitLab:
+
+```text
+https://gitlab.example.com/OWNER/REPO/-/merge_requests/456
+```
+
 Diagnostics and errors go to stderr. Failures exit non-zero and leave stdout empty.
 
 ## How it works
 
 1. Reads the current branch.
-2. Reads the branch's configured upstream (`@{u}`) from Git config.
-3. Fails if there is no upstream; it does not guess `origin/<branch>`.
-4. Uses `git ls-remote <remote> <upstream-ref>` to get the upstream branch tip SHA.
-5. Uses `git ls-remote <remote> 'refs/pull/*/head'` to find the matching GitHub PR head ref.
-6. Uses `git url <remote>` from the existing `git-url` helper to get the repository web URL.
-7. Prints `<repo-url>/pull/<number>`.
+2. Chooses a remote: `origin` by default, or the remote supplied on the command line.
+3. Uses `git url <remote>` from the existing `git-url` helper to get the repository web URL.
+4. Detects the hosting style:
+   - GitHub URLs use `refs/pull/*/head` and print `<repo-url>/pull/<number>`.
+   - GitLab URLs, or remotes named like `gitlab`, use `refs/merge-requests/*/head` and print `<repo-url>/-/merge_requests/<iid>`.
+5. Uses one `git ls-remote <remote> refs/heads/<current-branch> <request-ref-pattern>` call to read the selected remote branch tip and request refs.
+6. Matches request refs whose SHA equals the selected remote branch tip.
+7. Prints the matching PR/MR URL.
 
 ## Requirements
 
 - `bash`
 - `git`
 - `git-url` installed on `PATH`
-- Read access to the configured upstream remote
+- Read access to the selected remote
 
 `gh` is not required and is not used.
 
 ## Known limitations
 
-- v1 supports GitHub only.
-- v1 accepts no branch or SHA arguments.
-- The lookup matches exact `refs/pull/*/head` SHAs. It is meant for "current branch to current PR" lookup, not for finding the PR behind an arbitrary historical or squash-merged commit.
+- v1 supports GitHub and GitLab-style refs only.
+- v1 accepts a remote selector, but not branch or SHA arguments.
+- GitLab self-hosted instances without `gitlab` in the URL should use a remote name containing `gitlab`, for example `gitlab`.
+- The lookup matches exact request-head SHAs. It is meant for "current branch to current PR/MR" lookup, not for finding the request behind an arbitrary historical or squash-merged commit.
 
 ## Development
 
