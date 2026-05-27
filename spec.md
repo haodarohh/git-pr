@@ -157,7 +157,7 @@ Canonical detail lives in `problems.md`; summarize only implementation-relevant 
   - `/home/mrg/git-pr` exists as a Git repo on branch `main` with no commits yet.
 - available tools:
   - `git` available at `/home/linuxbrew/.linuxbrew/bin/git`, version `2.54.0`.
-  - `git-url` available at `/usr/local/bin/git-url`; `git -C /home/mrg/dotfiles url` returns `https://mrgnas.ddns.net:10443/ggg77599/dotfiles`.
+  - `git-url` available at `/usr/local/bin/git-url`; `git -C /home/mrg/dotfiles url` returns a self-hosted GitLab-style HTTPS URL.
 - missing tools:
   - `gh` was not found in the current environment and must not be required.
 - dependency gaps:
