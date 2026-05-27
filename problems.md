@@ -30,7 +30,7 @@
 
 - [x] Environment check needed: Confirm `git-url` smoke test.
   - Command/check: `git -C /home/mrg/dotfiles url`.
-  - Result: returned `https://mrgnas.ddns.net:10443/ggg77599/dotfiles`.
+  - Result: returned a self-hosted GitLab-style HTTPS URL.
   - Blocking if missing: no blocker for design.
   - Status: resolved.
 

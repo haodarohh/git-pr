@@ -18,7 +18,7 @@ Initial scope is intentionally narrow:
 
 - GitHub Pull Requests and GitLab Merge Requests.
 - Current repository and current branch by default.
-- Remote selection defaults to `origin`, with optional explicit remote selection.
+- Remote selection defaults to `origin`; a different remote can be supplied as the single positional argument.
 - Return only the PR/MR URL on stdout so it is easy to copy or pipe.
 - Behave like a normal `git-*` executable so Git can invoke it as `git pr`.
 - Reuse the existing `git url`/`git-url` helper for repository URL normalization instead of duplicating that logic.
@@ -39,8 +39,6 @@ Select another remote:
 
 ```sh
 git pr gitlab
-git pr --remote gitlab
-git pr -r gitlab
 ```
 
 On success, stdout contains exactly one URL:
@@ -64,7 +62,7 @@ Diagnostics and errors go to stderr. Failures exit non-zero and leave stdout emp
 3. Uses `git url <remote>` from the existing `git-url` helper to get the repository web URL.
 4. Detects the hosting style:
    - GitHub URLs use `refs/pull/*/head` and print `<repo-url>/pull/<number>`.
-   - GitLab URLs, or remotes named like `gitlab`, use `refs/merge-requests/*/head` and print `<repo-url>/-/merge_requests/<iid>`.
+   - GitLab URLs (`https://gitlab.com/...`) and the mapped self-host `https://this_is_my_own_special.rule[:port]/...` use `refs/merge-requests/*/head` and print `<repo-url>/-/merge_requests/<iid>`.
 5. Uses one `git ls-remote <remote> refs/heads/<current-branch> <request-ref-pattern>` call to read the selected remote branch tip and request refs.
 6. Matches request refs whose SHA equals the selected remote branch tip.
 7. Prints the matching PR/MR URL.
@@ -81,8 +79,8 @@ Diagnostics and errors go to stderr. Failures exit non-zero and leave stdout emp
 ## Known limitations
 
 - v1 supports GitHub and GitLab-style refs only.
-- v1 accepts a remote selector, but not branch or SHA arguments.
-- GitLab self-hosted instances without `gitlab` in the URL should use a remote name containing `gitlab`, for example `gitlab`.
+- v1 accepts one positional remote selector, but not `--remote`, branch, or SHA arguments.
+- Self-hosted GitLab support is currently mapped for `https://this_is_my_own_special.rule[:port]/...`; other self-hosted domains need an explicit mapping before they are treated as GitLab.
 - The lookup matches exact request-head SHAs. It is meant for "current branch to current PR/MR" lookup, not for finding the request behind an arbitrary historical or squash-merged commit.
 
 ## Development

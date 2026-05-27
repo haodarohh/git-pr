@@ -48,7 +48,7 @@ set -euo pipefail
 remote=${1:-origin}
 case "$remote" in
     origin) printf '%s\n' "${GIT_PR_ORIGIN_BASE_URL:-https://github.com/OWNER/REPO}" ;;
-    gitlab) printf '%s\n' "${GIT_PR_GITLAB_BASE_URL:-https://gitlab.com/OWNER/REPO}" ;;
+    gitlab) printf '%s\n' "${GIT_PR_GITLAB_BASE_URL:-https://this_is_my_own_special.rule:10443/OWNER/REPO}" ;;
     *) printf '%s\n' "${GIT_PR_BASE_URL:-https://example.com/OWNER/REPO}" ;;
 esac
 EOF_GIT_URL
@@ -177,12 +177,15 @@ run_in_repo "$REPO" "$FAKEBIN" git pr
 assert_success_url 'default origin GitHub lookup prints pure PR URL' 'https://github.com/OWNER/REPO/pull/123'
 
 run_in_repo "$REPO" "$FAKEBIN" git pr --remote origin
-assert_success_url '--remote origin GitHub lookup works' 'https://github.com/OWNER/REPO/pull/123'
+assert_failure_contains '--remote option is rejected' 'unsupported option: --remote'
+
+run_in_repo "$REPO" "$FAKEBIN" git pr -r origin
+assert_failure_contains '-r option is rejected' 'unsupported option: -r'
 
 run_in_repo "$REPO" "$FAKEBIN" git pr HEAD extra
 assert_failure_contains 'multiple remote arguments are rejected' 'only one remote can be specified'
-run_in_repo "$REPO" "$FAKEBIN" git pr --remote origin gitlab
-assert_failure_contains 'mixing --remote and positional remote is rejected' 'only one remote can be specified'
+run_in_repo "$REPO" "$FAKEBIN" git pr --remote=origin
+assert_failure_contains '--remote=<remote> option is rejected' 'unsupported option: --remote=origin'
 
 mkdir -p "$REPO/nested/dir"
 run_in_repo "$REPO/nested/dir" "$FAKEBIN" git pr
@@ -195,12 +198,10 @@ make_dual_remote_repo "$DUAL_REPO" "$DUAL_ORIGIN" "$DUAL_GITLAB"
 run_in_repo "$DUAL_REPO" "$FAKEBIN" git pr
 assert_success_url 'default remote is origin even when gitlab remote exists' 'https://github.com/OWNER/REPO/pull/123'
 run_in_repo "$DUAL_REPO" "$FAKEBIN" git pr gitlab
-assert_success_url 'positional gitlab remote returns GitLab MR URL' 'https://gitlab.com/OWNER/REPO/-/merge_requests/456'
-run_in_repo "$DUAL_REPO" "$FAKEBIN" git pr --remote gitlab
-assert_success_url '--remote gitlab returns GitLab MR URL' 'https://gitlab.com/OWNER/REPO/-/merge_requests/456'
-"$REAL_GIT" -C "$DUAL_REPO" remote add other "$DUAL_ORIGIN"
-run_in_repo "$DUAL_REPO" "$FAKEBIN" git pr other
-assert_failure_contains 'unsupported non-GitHub non-GitLab host fails clearly' 'unsupported remote host for v1'
+assert_success_url 'positional gitlab remote returns mapped GitLab MR URL' 'https://this_is_my_own_special.rule:10443/OWNER/REPO/-/merge_requests/456'
+"$REAL_GIT" -C "$DUAL_REPO" remote add gitlab-other "$DUAL_ORIGIN"
+run_in_repo "$DUAL_REPO" "$FAKEBIN" git pr gitlab-other
+assert_failure_contains 'remote name gitlab does not override unsupported base URL' 'unsupported remote host for v1'
 
 STALE_REPO="$TMP_ROOT/stale-repo"
 STALE_REMOTE="$TMP_ROOT/stale-remote.git"

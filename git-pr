@@ -4,7 +4,6 @@ set -u
 usage() {
     cat >&2 <<'USAGE'
 usage: git pr [remote]
-       git pr --remote <remote>
 
 Print the Pull/Merge Request URL for the current branch on the selected remote.
 
@@ -29,18 +28,9 @@ while [ "$#" -gt 0 ]; do
             usage
             exit 0
             ;;
-        -r|--remote)
-            [ "$remote_specified" -eq 0 ] || { usage; fail "only one remote can be specified"; }
-            shift
-            [ "$#" -gt 0 ] || { usage; fail "missing remote after --remote"; }
-            remote=$1
-            remote_specified=1
-            ;;
-        --remote=*)
-            [ "$remote_specified" -eq 0 ] || { usage; fail "only one remote can be specified"; }
-            remote=${1#--remote=}
-            [ -n "$remote" ] || { usage; fail "missing remote after --remote"; }
-            remote_specified=1
+        -r|--remote|--remote=*)
+            usage
+            fail "unsupported option: $1"
             ;;
         --*)
             usage
@@ -82,6 +72,20 @@ base_url=${base_url%/}
 case "$base_url" in
     https://github.com/*)
         platform="github"
+        ;;
+    https://gitlab.com/*)
+        platform="gitlab"
+        ;;
+    https://this_is_my_own_special.rule*)
+        platform="gitlab"
+        ;;
+    *)
+        fail "unsupported remote host for v1: $base_url"
+        ;;
+esac
+
+case "$platform" in
+    github)
         request_ref_pattern='refs/pull/*/head'
         request_ref_regex='^refs/pull/[0-9]+/head$'
         request_ref_prefix='refs/pull/'
@@ -89,30 +93,13 @@ case "$base_url" in
         request_url_path='pull'
         request_name='pull request'
         ;;
-    https://gitlab.com/*|*gitlab*)
-        platform="gitlab"
+    gitlab)
         request_ref_pattern='refs/merge-requests/*/head'
         request_ref_regex='^refs/merge-requests/[0-9]+/head$'
         request_ref_prefix='refs/merge-requests/'
         request_ref_suffix='/head'
         request_url_path='-/merge_requests'
         request_name='merge request'
-        ;;
-    *)
-        case "$remote" in
-            *gitlab*)
-                platform="gitlab"
-                request_ref_pattern='refs/merge-requests/*/head'
-                request_ref_regex='^refs/merge-requests/[0-9]+/head$'
-                request_ref_prefix='refs/merge-requests/'
-                request_ref_suffix='/head'
-                request_url_path='-/merge_requests'
-                request_name='merge request'
-                ;;
-            *)
-                fail "unsupported remote host for v1: $base_url"
-                ;;
-        esac
         ;;
 esac
 
