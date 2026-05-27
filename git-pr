@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+set -u
+
+usage() {
+    cat >&2 <<'USAGE'
+usage: git pr
+
+Print the GitHub Pull Request URL for the current branch's configured upstream.
+
+v1 accepts no branch or SHA arguments. Configure an upstream branch, then run
+`git pr` from inside the worktree.
+USAGE
+}
+
+fail() {
+    printf 'git-pr: %s\n' "$*" >&2
+    exit 1
+}
+
+run_git() {
+    git "$@"
+}
+
+if [ "$#" -ne 0 ]; then
+    usage
+    fail "no positional arguments are supported in v1"
+fi
+
+inside_worktree=$(run_git rev-parse --is-inside-work-tree 2>/dev/null) || \
+    fail "not inside a git worktree"
+[ "$inside_worktree" = "true" ] || fail "not inside a git worktree"
+
+branch=$(run_git symbolic-ref --quiet --short HEAD 2>/dev/null) || \
+    fail "current HEAD is detached; git-pr requires a branch with an upstream"
+[ -n "$branch" ] || fail "current HEAD is detached; git-pr requires a branch with an upstream"
+
+remote=$(run_git config --get "branch.${branch}.remote" 2>/dev/null) || remote=""
+merge_ref=$(run_git config --get "branch.${branch}.merge" 2>/dev/null) || merge_ref=""
+
+if [ -z "$remote" ] || [ -z "$merge_ref" ]; then
+    fail "no upstream configured for current branch: $branch"
+fi
+
+case "$merge_ref" in
+    refs/heads/*)
+        upstream_branch=${merge_ref#refs/heads/}
+        ;;
+    *)
+        fail "unsupported upstream ref for current branch: $merge_ref"
+        ;;
+esac
+
+if ! command -v git-url >/dev/null 2>&1; then
+    fail "git-url is required but unavailable on PATH"
+fi
+
+base_url=$(run_git url "$remote" 2>/dev/null) || \
+    fail "git-url failed to produce a repository URL for remote: $remote"
+base_url=${base_url%/}
+
+case "$base_url" in
+    https://github.com/*)
+        ;;
+    *)
+        fail "unsupported remote host for v1: $base_url"
+        ;;
+esac
+
+remote_refs=$(run_git ls-remote "$remote" "$merge_ref" 'refs/pull/*/head' 2>&1)
+remote_refs_status=$?
+if [ "$remote_refs_status" -ne 0 ]; then
+    fail "failed to read upstream branch from remote $remote: $remote_refs"
+fi
+
+upstream_sha=$(printf '%s\n' "$remote_refs" | awk -v ref="$merge_ref" '$2 == ref { print $1 }')
+upstream_count=$(printf '%s\n' "$upstream_sha" | sed '/^$/d' | wc -l | tr -d ' ')
+
+if [ "$upstream_count" -eq 0 ]; then
+    fail "upstream branch not found on remote: $remote $merge_ref"
+elif [ "$upstream_count" -gt 1 ]; then
+    fail "ambiguous upstream branch on remote: $remote $merge_ref"
+fi
+
+upstream_sha=$(printf '%s\n' "$upstream_sha" | sed -n '1p')
+[ -n "$upstream_sha" ] || fail "upstream branch not found on remote: $remote $merge_ref"
+
+matches=$(printf '%s\n' "$remote_refs" | awk -v sha="$upstream_sha" '
+    $1 == sha && $2 ~ /^refs\/pull\/[0-9]+\/head$/ {
+        ref = $2
+        sub(/^refs\/pull\//, "", ref)
+        sub(/\/head$/, "", ref)
+        print ref
+    }
+')
+
+match_count=$(printf '%s\n' "$matches" | sed '/^$/d' | wc -l | tr -d ' ')
+
+if [ "$match_count" -eq 0 ]; then
+    fail "no pull request found for upstream $remote/$upstream_branch"
+elif [ "$match_count" -gt 1 ]; then
+    pr_numbers=$(printf '%s\n' "$matches" | sed '/^$/d' | paste -sd ',' - | sed 's/,/, /g')
+    fail "ambiguous pull request refs for upstream $remote/$upstream_branch: $pr_numbers"
+fi
+
+pr_number=$(printf '%s\n' "$matches" | sed -n '1p')
+[ -n "$pr_number" ] || fail "no pull request found for upstream $remote/$upstream_branch"
+
+printf '%s/pull/%s\n' "$base_url" "$pr_number"
