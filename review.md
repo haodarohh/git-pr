@@ -6,57 +6,60 @@ PASS
 
 ## Scope Reviewed
 
+Documentation-only sync requested by user:
+
+- `README.md`
 - `spec.md`
+- `problems.md`
 - `design.md`
 - `checkpoints.md`
+- `review.md`
+- `verification.md`
+
+Explicitly out of scope for this sync:
+
 - `git-pr`
 - `test_git_pr.sh`
-- `README.md`
-- Live GitHub PR smoke result for PR #1
 
 ## Spec Compliance Review
 
-- PASS: `git-pr` is implemented as an executable Git subcommand target.
-- PASS: v1 accepts no branch/SHA arguments and rejects extra positional args.
-- PASS: lookup uses the current branch's configured upstream only; no `origin/<branch>` fallback is implemented.
-- PASS: lookup uses upstream remote branch tip via `git ls-remote <remote> <merge-ref>`, not local `HEAD`.
-- PASS: PR number lookup uses GitHub `refs/pull/*/head` refs in the `prid` style.
-- PASS: success stdout is a pure PR URL.
-- PASS: failures return non-zero with empty stdout and useful stderr diagnostics in tested cases.
-- PASS: `gh` is not used.
-- PASS: URL normalization is delegated to `git url <remote>` / `git-url` availability rather than reimplementing SSH/HTTPS remote parsing.
-- PASS: implementation is read-only with respect to files, remotes, branches, commits, PRs, and global config.
+- PASS: SDD artifacts now describe the current `git pr [remote]` behavior instead of stale upstream-only behavior.
+- PASS: Default behavior is documented as `git pr` -> selected remote `origin`.
+- PASS: Positional remote behavior is documented as `git pr <remote>` with exactly one optional remote argument.
+- PASS: Unsupported `--remote`, `-r`, and extra positional arguments are documented.
+- PASS: Platform detection is documented as coming from `git url <remote>` normalized base URL, not remote name.
+- PASS: GitHub behavior is documented with `refs/pull/*/head` and `/pull/<number>` URLs.
+- PASS: GitLab behavior is documented with `refs/merge-requests/*/head` and `/-/merge_requests/<iid>` URLs.
+- PASS: The approved self-hosted GitLab mapping is represented with the placeholder `https://this_is_my_own_special.rule...` instead of exposing a private hostname.
+- PASS: Stale-local-branch behavior is documented as using the selected remote branch tip, not local `HEAD`.
+- PASS: Success stdout remains a pure URL.
+- PASS: Failures are documented as non-zero with empty stdout and stderr diagnostics.
+- PASS: `gh`/`glab` are not required.
+- PASS: URL normalization remains delegated to `git url <remote>` / `git-url`.
+- PASS: Implementation/test files are not part of the requested documentation changes.
 
 ## Design Compliance Review
 
-- PASS: selected implementation is Bash with no new dependencies.
-- PASS: runtime dependency contract is explicit: `git`, `git-url`, Bash, and standard shell tools.
-- PASS: detached HEAD, missing upstream, unsupported upstream ref, missing upstream remote branch, non-GitHub base URL, no PR, and ambiguous PR cases are handled.
-- PASS: tests use real Git repositories and bare remotes for deterministic `git ls-remote` behavior, with a fake `git-url` for URL normalization isolation.
-- PASS: live GitHub smoke test now confirms the implementation returns the actual PR URL from the current branch/upstream.
-
-## Live PR Review Evidence
-
-Current repository state used for live smoke:
-
-- Branch: `test/branch-1`
-- Upstream: `origin/test/branch-1`
-- Remote: `origin git@github.com:haodarohh/git-pr.git`
-- Upstream SHA: `6aa3b4f9b3eb55ff9362098f49fb92f924578c60`
-- Matching PR ref: `refs/pull/1/head`
-- Command output: `https://github.com/haodarohh/git-pr/pull/1`
+- PASS: Design now matches the implementation flow: parse args -> validate worktree/branch/remote -> call `git url <remote>` -> select platform -> query branch and request refs -> match SHA -> print URL.
+- PASS: Design no longer claims configured upstream is required or used.
+- PASS: Design documents why platform must not be inferred from remote name.
+- PASS: Design keeps the no-new-dependency/no-provider-CLI approach.
+- PASS: Design task breakdown reflects completed implementation/test work while preserving this sync as documentation-only.
 
 ## Quality Review
 
-- PASS: variables are quoted in command invocations and diagnostics.
-- PASS: branch names with slashes are supported by reading `branch.<branch>.merge` rather than splitting `origin/foo/bar` text.
-- PASS: comments/docs describe current behavior; no stale stacked comments found.
-- PASS: ambiguity diagnostics format multiple PR numbers as comma-space separated.
+- PASS: No private FQDN/internal hostname is introduced in documentation; the self-host mapping uses the existing placeholder.
+- PASS: The docs consistently use "selected remote" terminology for the new behavior.
+- PASS: The docs consistently distinguish GitHub PR and GitLab MR refs/URL paths.
+- PASS: The docs explicitly call out the older upstream-only artifacts as stale/resolved.
+- PASS: Checkpoints now include current regression risks: remote selector, platform-from-base-URL, GitLab MR behavior, and no implementation/test file changes.
 
 ## Notes / Residual Risks
 
-- `git-pr` requires `git-url` on `PATH`; this is intentional per design. A future install step should place both helpers consistently.
-- The `refs/pull/*/head` strategy intentionally does not find squash-merged historical commits or arbitrary SHA-to-PR relationships.
+- `git-pr` still requires `git-url` on `PATH`; this is intentional per design.
+- The request-ref strategy intentionally does not find squash-merged historical commits or arbitrary SHA-to-request relationships.
+- Arbitrary self-hosted GitLab domains still require explicit mapping; the docs intentionally do not expose private hostnames.
+- Live validation depends on a selected remote with visible PR/MR refs; deterministic fixtures cover the core logic.
 
 ## Required Fixes
 

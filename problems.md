@@ -2,123 +2,121 @@
 
 ## Clarify?
 
-- [x] Problem: What should happen when multiple PR refs match the same upstream branch tip SHA?
-  - Why it matters: A silent choice could return the wrong PR link in edge cases such as duplicated refs, reopened PRs, or unusual fork/branch states.
+- [x] Problem: Should `git-pr` still use configured upstream to choose the remote/branch?
+  - Why it matters: Earlier artifacts said the command should inspect `@{u}` and fail when no upstream exists. The later approved behavior is explicitly remote-selector based: `git pr` -> `origin`, `git pr gitlab` -> `gitlab`, `git pr <remote>` -> selected remote.
+  - Resolution: Do not use upstream selection in v1. Use `origin` by default or the single positional remote argument, then look up `refs/heads/<current-branch>` on that selected remote.
+  - Status: resolved by later user-approved behavior.
+  - Resolution promoted to `spec.md`: yes.
+
+- [x] Problem: How should platform be chosen when remote name and host disagree?
+  - Why it matters: A remote name such as `gitlab` is not a reliable platform signal; a GitHub or unsupported URL could be attached to any remote name.
+  - Resolution: Platform is determined only from the normalized base URL returned by `git url <remote>`.
+  - Status: resolved.
+  - Resolution promoted to `spec.md`: yes.
+
+- [x] Problem: What should happen when multiple request refs match the same selected remote branch tip SHA?
+  - Why it matters: A silent choice could return the wrong PR/MR link in edge cases such as duplicated refs, reopened requests, or unusual fork/branch states.
   - Resolution: Treat multiple matches as ambiguous; fail non-zero with a clear diagnostic instead of choosing silently.
-  - Status: resolved by sdd-check default.
+  - Status: resolved by sdd-check default and preserved in implementation.
   - Resolution promoted to `spec.md`: yes.
 
 ## Spec Problems
 
-- [x] Problem: Exact remote branch SHA source.
-  - Evidence: User clarified that v1 should not accept explicit SHA input; when `git-pr` needs a SHA, it should use the current branch's remote branch because the local branch may be stale. A fallback such as `origin/<current-branch>` would guess and could hide missing/upstream misconfiguration.
-  - Resolution: Use the current branch's configured upstream (`@{u}`) only. If no upstream is configured, fail clearly instead of falling back.
+- [x] Problem: Older spec/design/checkpoints referenced upstream-only behavior.
+  - Evidence: Previous `spec.md`, `design.md`, and `checkpoints.md` described configured upstream (`@{u}`), missing-upstream errors, and GitHub-only support. The current `git-pr` implementation and tests use selected remote, GitHub/GitLab platform detection from `git url <remote>`, and current-branch-name lookup.
+  - Resolution: Documentation artifacts were synchronized to the implemented and approved current behavior.
+  - Status: resolved during documentation sync.
+
+- [x] Problem: Initial hosting scope was GitHub only.
+  - Evidence: The project originally focused on GitHub first, but later behavior supports GitLab MR refs and a self-hosted GitLab mapping placeholder.
+  - Resolution: v1 scope now includes GitHub and GitLab-style refs, with explicit self-hosted mapping only.
   - Status: resolved.
 
-- [x] Problem: Spec wording still mentioned a default remote and local-only fallback.
-  - Evidence: `spec.md` previously said to detect owner/repo from the default remote and mentioned a possible local-only/query-link fallback, which conflicted with the later upstream-only decision and `refs/pull/*/head` lookup.
-  - Resolution: `spec.md` now says to use configured upstream (`@{u}`), derive its remote/branch, and perform read-only remote ref lookup.
-  - Status: resolved during sdd-check.
+- [x] Problem: Exact remote branch SHA source.
+  - Evidence: The current behavior uses `git ls-remote <selected-remote> refs/heads/<current-branch> <request-ref-pattern>`.
+  - Resolution: Source SHA is the selected remote's branch tip for the current branch name, not local `HEAD` and not configured upstream.
+  - Status: resolved.
 
 ## Environment TBD
 
 - [x] Environment check needed: Confirm required local CLI tools.
-  - Command/check: `command -v git`, `git --version`, `command -v git-url`, `command -v curl`, `curl --version`, `command -v gh`.
-  - Result: `git` exists at `/home/linuxbrew/.linuxbrew/bin/git` version `2.54.0`; `git-url` exists at `/usr/local/bin/git-url`; `curl` exists at `/home/linuxbrew/.linuxbrew/bin/curl` version `8.20.0`; `gh` is absent and intentionally disallowed.
-  - Blocking if missing: no blocker for design.
+  - Command/check: `command -v git`, `git --version`, `command -v git-url`, `command -v gh`.
+  - Result: `git` and `git-url` are available in the environment used during earlier verification; `gh` is absent and intentionally disallowed.
+  - Blocking if missing: no blocker for current local verification.
   - Status: resolved.
 
 - [x] Environment check needed: Confirm `git-url` smoke test.
-  - Command/check: `git -C /home/mrg/dotfiles url`.
-  - Result: returned a self-hosted GitLab-style HTTPS URL.
-  - Blocking if missing: no blocker for design.
+  - Command/check: `git url <remote>` in relevant repositories/fixtures.
+  - Result: implementation and tests route base URL construction through `git url <remote>` / fake `git-url` fixtures.
+  - Blocking if missing: runtime would fail clearly with `git-url is required but unavailable on PATH`.
   - Status: resolved.
 
-- [ ] Environment check needed: Confirm remote branch and GitHub `refs/pull/*/head` visibility for target repositories.
-  - Command/check: `git ls-remote <remote> 'refs/heads/<upstream-branch>' 'refs/pull/*/head'` in a GitHub repository with known PRs.
-  - Blocking if missing: not blocking design; this belongs in design/implementation validation fixtures because `/home/mrg/git-pr` is a new local repo with no commits/upstream yet.
-  - Required tools/services: Git and network access to GitHub; must not require `gh`.
-  - Install/mock/degrade decision needed: no install expected; design should document limitations and provide test fixtures/mocks.
-  - Status: open, non-blocking for design.
+- [ ] Environment check needed: Confirm live remote refs for each real selected remote.
+  - Command/check: `git ls-remote <remote> 'refs/heads/<current-branch>' '<platform-request-ref-pattern>'` in a repository with known PR/MR refs.
+  - Blocking if missing: not blocking deterministic tests; live validation depends on the selected real remote and network/auth state.
+  - Required tools/services: Git and read access to the selected remote.
+  - Install/mock/degrade decision needed: no install expected; deterministic fixtures cover the behavior.
+  - Status: open, non-blocking.
 
-- [ ] Environment check needed: Confirm `git-url` dependency/install contract for the final `git-pr` executable.
-  - Command/check: `command -v git-url` found `/usr/local/bin/git-url`; final packaging still needs a design choice.
-  - Blocking if missing: not blocking design; design must specify whether `git-pr` requires `git-url` on `PATH` or locates it via install layout.
-  - Required tools/services: Git and existing `git-url` helper.
-  - Install/mock/degrade decision needed: yes, for packaging/install documentation.
-  - Status: open, non-blocking for design.
-
-- [ ] Environment check needed: Confirm installation target for the final `git-pr` executable.
-  - Command/check: ask user or inspect dotfiles conventions during design.
-  - Blocking if missing: not blocking design; source design can proceed, but final user-level install path must be decided before implementation/install.
+- [ ] Environment check needed: Confirm final install path for `git-pr` and `git-url` together.
+  - Command/check: inspect or choose dotfiles/install convention.
+  - Blocking if missing: not blocking source behavior; relevant for packaging/install documentation.
   - Required tools/services: writable directory on `PATH` or dotfiles-managed script location.
-  - Install/mock/degrade decision needed: yes.
-  - Status: open, non-blocking for design.
+  - Install/mock/degrade decision needed: yes, before any install step.
+  - Status: open, non-blocking.
 
 ## Risks / Trade-offs
 
 - [ ] Risk: Reusing `git-url` creates a runtime dependency between helpers.
   - Impact: `git-pr` may fail if `git-url` is not installed, not on `PATH`, or changes behavior incompatibly.
-  - Mitigation: design should define a clear dependency check/error and consider installing/documenting both helpers together.
-  - Owner: designer/implementer.
+  - Mitigation: fail clearly; document dependency; install both helpers consistently in any future install flow.
+  - Owner: implementer/packager.
 
-- [ ] Risk: Remote ref lookup may not expose all PR relationships.
-  - Impact: `git pr` only finds PRs whose `refs/pull/*/head` SHA equals the configured upstream branch tip. It will not find squash-merged commits on the default branch or arbitrary historical SHAs.
-  - Mitigation: document the caveat clearly; possible future fallback is GitHub commits/<sha>/pulls API, but that is not in the no-`gh` minimal path unless explicitly designed.
+- [ ] Risk: Request-ref lookup may not expose all PR/MR relationships.
+  - Impact: `git pr` only finds requests whose head ref SHA equals the selected remote branch tip. It will not find squash-merged commits or arbitrary historical SHAs.
+  - Mitigation: document the caveat clearly; possible future fallback is provider API lookup, but that is outside the no-provider-CLI minimal path unless explicitly designed.
   - Owner: designer.
 
-- [ ] Risk: Shell parsing bugs around upstream refs, remote URLs, branch names, and special characters.
+- [ ] Risk: Shell parsing bugs around branch names and refs.
   - Impact: wrong URLs, failed lookups, or unsafe command behavior.
-  - Mitigation: quote variables, avoid substring remote checks from older `git-url` where possible, and add fixture tests.
+  - Mitigation: quote variables, use full refs (`refs/heads/<branch>`), and keep fixture coverage for branch names with slashes and selected remotes.
   - Owner: implementer/reviewer.
+
+- [ ] Risk: Platform detection requires explicit host mappings.
+  - Impact: arbitrary self-hosted GitLab domains are not automatically supported.
+  - Mitigation: add approved mappings deliberately, or design a future config-driven mapping mechanism.
+  - Owner: designer/maintainer.
 
 ## Resolved Problems
 
-- [x] Problem: Initial hosting scope.
-  - Resolution: User explicitly said to focus on GitHub first.
-  - Promoted to `spec.md`: yes.
-
 - [x] Problem: Whether this is a Git subcommand or standalone helper.
-  - Resolution: User explicitly wants a Git command; spec uses executable convention `git-pr` invoked as `git pr`.
+  - Resolution: User wants a Git command; spec uses executable convention `git-pr` invoked as `git pr`.
   - Promoted to `spec.md`: yes.
 
 - [x] Problem: Output format.
-  - Resolution: User confirmed stdout should remain a pure URL.
+  - Resolution: Stdout remains a pure URL on success; diagnostics/errors go to stderr.
   - Promoted to `spec.md`: yes.
 
-- [x] Problem: No matching PR behavior.
-  - Resolution: User accepted the proposed behavior: exit non-zero and print a clear diagnostic.
+- [x] Problem: No matching request behavior.
+  - Resolution: Exit non-zero and print a clear diagnostic.
   - Promoted to `spec.md`: yes.
 
-- [x] Problem: GitHub CLI dependency.
-  - Resolution: User explicitly said not to depend on `gh`.
+- [x] Problem: Provider CLI dependencies.
+  - Resolution: Do not depend on `gh` or `glab`.
   - Promoted to `spec.md`: yes.
 
 - [x] Problem: URL generation duplication.
-  - Resolution: User wants `git-pr` to reuse `git-url` for URL generation/normalization instead of duplicating that code.
-  - Promoted to `spec.md`: yes.
-
-- [x] Problem: Missing `prid` reference.
-  - Resolution: User supplied the alias. It resolves `${1:-HEAD}` to a SHA, uses `git ls-remote origin 'refs/pull/*/head'`, matches the SHA, extracts PR numbers from matching refs, and has the caveat that squash-merged commits do not match.
+  - Resolution: Reuse `git-url` for URL generation/normalization instead of duplicating that code.
   - Promoted to `spec.md`: yes.
 
 - [x] Problem: Initial PR-number lookup strategy.
-  - Resolution: Use the supplied `prid` behavior as the initial non-`gh` lookup foundation, then combine the resulting PR number with the repository web URL from `git-url`.
-  - Promoted to `spec.md`: yes.
-
-- [x] Problem: Whether v1 should accept an explicit SHA argument.
-  - Resolution: User explicitly rejected SHA input; they do not want to copy/paste SHAs.
-  - Promoted to `spec.md`: yes.
-
-- [x] Problem: Whether PR lookup should use local `HEAD`.
-  - Resolution: User clarified the lookup SHA should come from the current branch's configured upstream remote branch because the local branch may not be updated.
+  - Resolution: Use `git ls-remote` request refs inspired by `prid`, then combine the resulting request number with the repository web URL from `git-url`.
   - Promoted to `spec.md`: yes.
 
 ## SDD Check Result
 
-- Verdict: READY_WITH_NOTES.
-- Checked at: 2026-05-27 current session.
-- Spec clarity: pass.
-- Problems readiness: pass; remaining open items are non-blocking design/packaging/validation notes.
-- Environment readiness: pass for design; implementation validation still needs a GitHub repo/fixture with a known PR ref.
-- Notes accepted before design?: yes; user requested `sdd-design`.
+- Verdict: READY.
+- Checked at: documentation sync for current implementation behavior.
+- Spec clarity: pass after replacing stale upstream-only design with selected-remote behavior.
+- Problems readiness: pass; remaining open items are non-blocking packaging/live-validation notes.
+- Environment readiness: pass for local deterministic validation; live validation remains dependent on selected real remotes.
