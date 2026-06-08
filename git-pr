@@ -70,10 +70,10 @@ base_url=$(run_git url "$remote" 2>/dev/null) || \
 base_url=${base_url%/}
 
 case "$base_url" in
-    https://github.com/*)
+    *github*)
         platform="github"
         ;;
-    https://gitlab.com/*)
+    *gitlab*)
         platform="gitlab"
         ;;
     https://this_is_my_own_special.rule*)
