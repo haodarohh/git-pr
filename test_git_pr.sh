@@ -176,6 +176,12 @@ set_github_pr_refs "$REMOTE" 123
 run_in_repo "$REPO" "$FAKEBIN" git pr
 assert_success_url 'default origin GitHub lookup prints pure PR URL' 'https://github.com/OWNER/REPO/pull/123'
 
+run_in_repo "$REPO" "$FAKEBIN" git pr 999
+assert_success_url 'numeric arg assembles GitHub PR URL directly' 'https://github.com/OWNER/REPO/pull/999'
+
+run_in_repo "$REPO" "$FAKEBIN" git pr 1 2
+assert_failure_contains 'two pr-numbers are rejected' 'only one pr-number can be specified'
+
 run_in_repo "$REPO" "$FAKEBIN" git pr --remote origin
 assert_failure_contains '--remote option is rejected' 'unsupported option: --remote'
 
@@ -199,6 +205,10 @@ run_in_repo "$DUAL_REPO" "$FAKEBIN" git pr
 assert_success_url 'default remote is origin even when gitlab remote exists' 'https://github.com/OWNER/REPO/pull/123'
 run_in_repo "$DUAL_REPO" "$FAKEBIN" git pr gitlab
 assert_success_url 'positional gitlab remote returns mapped GitLab MR URL' 'https://this_is_my_own_special.rule:10443/OWNER/REPO/-/merge_requests/456'
+run_in_repo "$DUAL_REPO" "$FAKEBIN" git pr gitlab 789
+assert_success_url 'remote + numeric arg assembles GitLab MR URL directly' 'https://this_is_my_own_special.rule:10443/OWNER/REPO/-/merge_requests/789'
+run_in_repo "$DUAL_REPO" "$FAKEBIN" git pr 42 gitlab
+assert_success_url 'numeric + remote (order-independent) assembles MR URL' 'https://this_is_my_own_special.rule:10443/OWNER/REPO/-/merge_requests/42'
 "$REAL_GIT" -C "$DUAL_REPO" remote add gitlab-other "$DUAL_ORIGIN"
 run_in_repo "$DUAL_REPO" "$FAKEBIN" git pr gitlab-other
 assert_failure_contains 'remote name gitlab does not override unsupported base URL' 'unsupported remote host for v1'
@@ -267,6 +277,8 @@ make_repo "$DETACHED_REPO" "$DETACHED_REMOTE" origin
 "$REAL_GIT" -C "$DETACHED_REPO" checkout -q --detach HEAD
 run_in_repo "$DETACHED_REPO" "$FAKEBIN" git pr
 assert_failure_contains 'detached HEAD fails clearly' 'current HEAD is detached'
+run_in_repo "$DETACHED_REPO" "$FAKEBIN" git pr 7
+assert_success_url 'detached HEAD with pr-number bypasses branch check' 'https://github.com/OWNER/REPO/pull/7'
 
 NETWORK_REPO="$TMP_ROOT/network"
 NETWORK_REMOTE="$TMP_ROOT/network.git"

@@ -42,6 +42,19 @@ Select another remote:
 git pr gitlab
 ```
 
+Assemble a PR/MR URL directly from a number, without contacting the remote:
+
+```sh
+git pr 123
+# https://github.com/OWNER/REPO/pull/123
+
+git pr gitlab 456
+# https://gitlab.example.com/OWNER/REPO/-/merge_requests/456
+```
+
+The positional arguments are order-independent: any all-digit token is treated
+as the PR/MR number, any other token as the remote name.
+
 On success, stdout contains exactly one URL:
 
 ```text
@@ -90,11 +103,11 @@ The remote name does not decide the platform. For example, a remote named `gitla
 
 ## Known limitations
 
-- v1 supports GitHub and explicitly mapped GitLab-style refs only.
-- v1 accepts one positional remote selector, but not `--remote`, `-r`, branch, or SHA arguments.
-- Self-hosted GitLab support is currently explicit mapping only; arbitrary self-hosted domains need a mapping before they are treated as GitLab.
-- The lookup matches exact request-head SHAs. It is meant for "current branch on selected remote to current PR/MR" lookup, not for finding the request behind an arbitrary historical or squash-merged commit.
-- The selected remote branch is `refs/heads/<current-branch>`; configured upstream is not used to choose a different remote or branch name.
+- v1 supports GitHub and GitLab-style refs only.
+- v1 accepts one positional remote selector and one positional PR/MR number, but not `--remote`, branch, or SHA arguments.
+- A remote name consisting solely of digits cannot be selected positionally; it would be interpreted as a PR/MR number.
+- Self-hosted GitLab support is currently mapped for `https://this_is_my_own_special.rule[:port]/...`; other self-hosted domains need an explicit mapping before they are treated as GitLab.
+- The lookup matches exact request-head SHAs. It is meant for "current branch to current PR/MR" lookup, not for finding the request behind an arbitrary historical or squash-merged commit.
 
 ## Development
 

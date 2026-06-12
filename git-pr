@@ -3,11 +3,13 @@ set -u
 
 usage() {
     cat >&2 <<'USAGE'
-usage: git pr [remote]
+usage: git pr [remote] [pr-number]
 
 Print the Pull/Merge Request URL for the current branch on the selected remote.
 
-The remote defaults to origin. Supported hosts in v1 are GitHub and GitLab.
+If a numeric pr-number is supplied, the URL is assembled directly without
+contacting the remote. The remote defaults to origin. Supported hosts in v1
+are GitHub and GitLab.
 USAGE
 }
 
@@ -22,6 +24,8 @@ run_git() {
 
 remote="origin"
 remote_specified=0
+pr_number=""
+pr_number_specified=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
         -h|--help)
@@ -37,12 +41,24 @@ while [ "$#" -gt 0 ]; do
             fail "unsupported option: $1"
             ;;
         *)
-            if [ "$remote_specified" -ne 0 ]; then
-                usage
-                fail "only one remote can be specified"
-            fi
-            remote=$1
-            remote_specified=1
+            case "$1" in
+                ''|*[!0-9]*)
+                    if [ "$remote_specified" -ne 0 ]; then
+                        usage
+                        fail "only one remote can be specified"
+                    fi
+                    remote=$1
+                    remote_specified=1
+                    ;;
+                *)
+                    if [ "$pr_number_specified" -ne 0 ]; then
+                        usage
+                        fail "only one pr-number can be specified"
+                    fi
+                    pr_number=$1
+                    pr_number_specified=1
+                    ;;
+            esac
             ;;
     esac
     shift
@@ -52,14 +68,18 @@ inside_worktree=$(run_git rev-parse --is-inside-work-tree 2>/dev/null) || \
     fail "not inside a git worktree"
 [ "$inside_worktree" = "true" ] || fail "not inside a git worktree"
 
-branch=$(run_git symbolic-ref --quiet --short HEAD 2>/dev/null) || \
-    fail "current HEAD is detached; git-pr requires a branch"
-[ -n "$branch" ] || fail "current HEAD is detached; git-pr requires a branch"
+if [ "$pr_number_specified" -eq 0 ]; then
+    branch=$(run_git symbolic-ref --quiet --short HEAD 2>/dev/null) || \
+        fail "current HEAD is detached; git-pr requires a branch"
+    [ -n "$branch" ] || fail "current HEAD is detached; git-pr requires a branch"
+fi
 
 run_git remote get-url "$remote" >/dev/null 2>&1 || fail "no such remote: $remote"
 
-merge_ref="refs/heads/$branch"
-remote_branch=$branch
+if [ "$pr_number_specified" -eq 0 ]; then
+    merge_ref="refs/heads/$branch"
+    remote_branch=$branch
+fi
 
 if ! command -v git-url >/dev/null 2>&1; then
     fail "git-url is required but unavailable on PATH"
@@ -102,6 +122,11 @@ case "$platform" in
         request_name='merge request'
         ;;
 esac
+
+if [ "$pr_number_specified" -ne 0 ]; then
+    printf '%s/%s/%s\n' "$base_url" "$request_url_path" "$pr_number"
+    exit 0
+fi
 
 remote_refs=$(run_git ls-remote "$remote" "$merge_ref" "$request_ref_pattern" 2>&1)
 remote_refs_status=$?
