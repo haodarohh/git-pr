@@ -3,7 +3,7 @@ set -u
 
 usage() {
     cat >&2 <<'USAGE'
-usage: git pr [remote] [pr-number]
+usage: git pr [-c|--create] [remote] [pr-number]
 
 Print the Pull/Merge Request URL for the current branch on the selected remote.
 
@@ -14,7 +14,7 @@ USAGE
 }
 
 fail() {
-    printf 'git-pr: %s\n' "$*" >&2
+    printf '\ngit-pr: %s\n' "$*" >&2
     exit 1
 }
 
@@ -26,17 +26,21 @@ remote="origin"
 remote_specified=0
 pr_number=""
 pr_number_specified=0
+create_flag=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
         -h|--help)
             usage
             exit 0
             ;;
-        -r|--remote|--remote=*)
+        -c|--create)
+            create_flag=1
+            ;;
+        --*)
             usage
             fail "unsupported option: $1"
             ;;
-        --*)
+        -*)
             usage
             fail "unsupported option: $1"
             ;;
@@ -75,6 +79,11 @@ if [ "$pr_number_specified" -eq 0 ]; then
 fi
 
 run_git remote get-url "$remote" >/dev/null 2>&1 || fail "no such remote: $remote"
+
+if [ "$pr_number_specified" -ne 0 ] && [ "$create_flag" -ne 0 ]; then
+	usage
+	fail "-c incompatible with pr-number"
+fi
 
 if [ "$pr_number_specified" -eq 0 ]; then
     merge_ref="refs/heads/$branch"
@@ -128,6 +137,51 @@ if [ "$pr_number_specified" -ne 0 ]; then
     exit 0
 fi
 
+get_target_branch() {
+    # 1. Try local symbolic ref for remote HEAD, e.g. refs/remotes/origin/HEAD
+    local target
+    target=$(run_git symbolic-ref --quiet --short "refs/remotes/$remote/HEAD" 2>/dev/null) || true
+    if [ -n "$target" ]; then
+        target=${target#"$remote/"}
+        printf '%s\n' "$target"
+        return 0
+    fi
+
+    # 2. Try remote HEAD via ls-remote symref
+    target=$(run_git ls-remote --symref "$remote" HEAD 2>/dev/null | awk '$1 == "ref:" && $2 ~ /^refs\/heads\// { sub("refs/heads/", "", $2); print $2; exit }') || true
+    if [ -n "$target" ]; then
+        printf '%s\n' "$target"
+        return 0
+    fi
+
+    # 3. Fallback to master if exists, or main, or master
+    if run_git show-ref --quiet --verify "refs/remotes/$remote/master" 2>/dev/null; then
+        printf 'master\n'
+    elif run_git show-ref --quiet --verify "refs/remotes/$remote/main" 2>/dev/null; then
+        printf 'main\n'
+    else
+        printf 'master\n'
+    fi
+}
+
+generate_create_url() {
+    local target
+    target=$(get_target_branch)
+    case "$platform" in
+        github)
+            printf '%s/compare/%s...%s?expand=1\n' "$base_url" "$target" "$remote_branch"
+            ;;
+        gitlab)
+            printf '%s/-/merge_requests/new?merge_request[source_branch]=%s&merge_request[target_branch]=%s\n' "$base_url" "$remote_branch" "$target"
+            ;;
+    esac
+}
+
+if [ "$create_flag" -ne 0 ]; then
+    generate_create_url
+    exit 0
+fi
+
 remote_refs=$(run_git ls-remote "$remote" "$merge_ref" "$request_ref_pattern" 2>&1)
 remote_refs_status=$?
 if [ "$remote_refs_status" -ne 0 ]; then
@@ -162,6 +216,8 @@ matches=$(printf '%s\n' "$remote_refs" | awk \
 match_count=$(printf '%s\n' "$matches" | sed '/^$/d' | wc -l | tr -d ' ')
 
 if [ "$match_count" -eq 0 ]; then
+    echo "Click the following link to create $request_name"
+    generate_create_url
     fail "no $request_name found for $remote/$remote_branch"
 elif [ "$match_count" -gt 1 ]; then
     request_numbers=$(printf '%s\n' "$matches" | sed '/^$/d' | paste -sd ',' - | sed 's/,/, /g')

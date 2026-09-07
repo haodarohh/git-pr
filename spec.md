@@ -27,7 +27,10 @@ The command should use `git url <remote>` / `git-url` as the source of repositor
   - Expected result: the selected remote is used for both `git url <remote>` and `git ls-remote <remote> ...`; platform is inferred from the normalized base URL.
 
 - Command/action: run `git pr` when no matching PR/MR exists.
-  - Expected result: command exits non-zero and prints a clear, concise message explaining that no request was found.
+  - Expected result: command exits non-zero, outputs the create PR/MR URL on stdout, and prints a clear, concise message on stderr explaining that no request was found.
+
+- Command/action: run `git pr -c` or `git pr --create [remote]`.
+  - Expected result: command generates and outputs the create PR/MR URL on stdout immediately and exits 0.
 
 ## Default Behavior vs Opt-In Behavior
 
@@ -43,6 +46,10 @@ The command should use `git url <remote>` / `git-url` as the source of repositor
   - `git pr <remote>` selects a different remote.
   - Exactly one positional remote may be supplied.
   - Options such as `--remote`, `-r`, branch selection, and SHA selection are not supported in v1.
+- Direct create URL flag:
+  - `git pr -c` or `git pr --create` immediately generates the create PR/MR URL and exits 0.
+  - Can be combined with a remote selector, e.g., `git pr -c gitlab`.
+  - Incompatible with numeric pr-number.
 - Platform detection:
   - `https://github.com/...` from `git url <remote>` means GitHub.
   - `https://gitlab.com/...` from `git url <remote>` means GitLab.
@@ -76,6 +83,7 @@ The command should use `git url <remote>` / `git-url` as the source of repositor
 - Approved self-hosted GitLab domain mapping represented in docs by the placeholder `https://this_is_my_own_special.rule...`.
 - Reuse `git url`/`git-url` for repository URL normalization/link construction.
 - Produce stdout that is easy to copy or pipe.
+- Generate create PR/MR URL when no matching PR/MR exists (printed to stdout while exiting non-zero) or when `-c` / `--create` is explicitly provided (exiting 0).
 - Return useful non-zero errors for unsupported remotes, missing branch, missing selected remote branch, ambiguous request matches, no Git repository, detached HEAD, unsupported host, missing `git-url`, or no matching PR/MR.
 
 ## Out of Scope

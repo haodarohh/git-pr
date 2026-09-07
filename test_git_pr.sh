@@ -30,10 +30,20 @@ assert_success_url() {
 
 assert_failure_contains() {
     local name=$1 needle=$2
-    if [ "$last_status" -ne 0 ] && [ -z "$last_stdout" ] && [[ "$last_stderr" == *"$needle"* ]]; then
+    if [ "$last_status" -ne 0 ] && [[ "$last_stderr" == *"$needle"* ]]; then
         record_pass "$name"
     else
-        printf '  expected non-zero, empty stdout, stderr containing: %s\n' "$needle" >&2
+        printf '  expected non-zero, stderr containing: %s\n' "$needle" >&2
+        record_fail "$name"
+    fi
+}
+
+assert_failure_with_stdout() {
+    local name=$1 expected_stdout=$2 needle_stderr=$3
+    if [ "$last_status" -ne 0 ] && [ "$last_stdout" = "$expected_stdout" ] && [[ "$last_stderr" == *"$needle_stderr"* ]]; then
+        record_pass "$name"
+    else
+        printf '  expected non-zero, stdout: %s, stderr containing: %s\n' "$expected_stdout" "$needle_stderr" >&2
         record_fail "$name"
     fi
 }
@@ -231,7 +241,7 @@ NO_MATCH_REMOTE="$TMP_ROOT/no-match.git"
 make_repo "$NO_MATCH_REPO" "$NO_MATCH_REMOTE" origin
 set_no_matching_request_ref "$NO_MATCH_REPO" "$NO_MATCH_REMOTE" refs/pull 789
 run_in_repo "$NO_MATCH_REPO" "$FAKEBIN" git pr
-assert_failure_contains 'no matching PR fails clearly' 'no pull request found for origin/feature'
+assert_failure_with_stdout 'no matching PR outputs create PR URL on stdout and error on stderr' 'https://github.com/OWNER/REPO/compare/master...feature?expand=1' 'no pull request found for origin/feature'
 
 NO_MATCH_GITLAB_REPO="$TMP_ROOT/no-match-gitlab"
 NO_MATCH_GITLAB_ORIGIN="$TMP_ROOT/no-match-gitlab-origin.git"
@@ -239,7 +249,7 @@ NO_MATCH_GITLAB_REMOTE="$TMP_ROOT/no-match-gitlab.git"
 make_dual_remote_repo "$NO_MATCH_GITLAB_REPO" "$NO_MATCH_GITLAB_ORIGIN" "$NO_MATCH_GITLAB_REMOTE"
 set_no_matching_request_ref "$NO_MATCH_GITLAB_REPO" "$NO_MATCH_GITLAB_REMOTE" refs/merge-requests 789
 run_in_repo "$NO_MATCH_GITLAB_REPO" "$FAKEBIN" git pr gitlab
-assert_failure_contains 'no matching GitLab MR fails clearly' 'no merge request found for gitlab/feature'
+assert_failure_with_stdout 'no matching GitLab MR outputs create MR URL on stdout and error on stderr' 'https://this_is_my_own_special.rule:10443/OWNER/REPO/-/merge_requests/new?merge_request[source_branch]=feature&merge_request[target_branch]=master' 'no merge request found for gitlab/feature'
 
 AMBIG_REPO="$TMP_ROOT/ambig"
 AMBIG_REMOTE="$TMP_ROOT/ambig.git"
@@ -286,6 +296,19 @@ make_repo "$NETWORK_REPO" "$NETWORK_REMOTE" origin
 "$REAL_GIT" -C "$NETWORK_REPO" remote set-url origin "$TMP_ROOT/does-not-exist.git"
 run_in_repo "$NETWORK_REPO" "$FAKEBIN" git pr
 assert_failure_contains 'remote lookup network/auth failure fails clearly' 'failed to read github refs from remote origin'
+
+# -c / --create tests
+run_in_repo "$REPO" "$FAKEBIN" git pr -c
+assert_success_url '-c flag generates GitHub create PR URL' 'https://github.com/OWNER/REPO/compare/master...feature?expand=1'
+
+run_in_repo "$REPO" "$FAKEBIN" git pr --create
+assert_success_url '--create flag generates GitHub create PR URL' 'https://github.com/OWNER/REPO/compare/master...feature?expand=1'
+
+run_in_repo "$DUAL_REPO" "$FAKEBIN" git pr -c gitlab
+assert_success_url '-c with gitlab remote generates GitLab create MR URL' 'https://this_is_my_own_special.rule:10443/OWNER/REPO/-/merge_requests/new?merge_request[source_branch]=feature&merge_request[target_branch]=master'
+
+run_in_repo "$REPO" "$FAKEBIN" git pr -c 123
+assert_failure_contains '-c with pr-number is rejected' '-c incompatible with pr-number'
 
 printf '\n%d passed, %d failed\n' "$pass_count" "$fail_count"
 if [ "$fail_count" -ne 0 ]; then

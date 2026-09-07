@@ -42,6 +42,14 @@ Select another remote:
 git pr gitlab
 ```
 
+Directly generate the create PR/MR URL:
+
+```sh
+git pr -c
+# or git pr --create
+# or git pr -c gitlab
+```
+
 Assemble a PR/MR URL directly from a number, without contacting the remote:
 
 ```sh
@@ -67,7 +75,7 @@ or for GitLab:
 https://gitlab.example.com/OWNER/REPO/-/merge_requests/456
 ```
 
-Diagnostics and errors go to stderr. Failures exit non-zero and leave stdout empty.
+Diagnostics and errors go to stderr. Failures exit non-zero (if no PR/MR is found, the create PR/MR URL is output to stdout while the diagnostic goes to stderr).
 
 ## How it works
 
@@ -78,9 +86,10 @@ Diagnostics and errors go to stderr. Failures exit non-zero and leave stdout emp
 5. Detects the hosting style from that base URL:
    - GitHub URLs use `refs/pull/*/head` and print `<repo-url>/pull/<number>`.
    - GitLab URLs (`https://gitlab.com/...`) and the mapped self-host GitLab placeholder `https://this_is_my_own_special.rule...` use `refs/merge-requests/*/head` and print `<repo-url>/-/merge_requests/<iid>`.
-6. Uses one `git ls-remote <remote> refs/heads/<current-branch> <request-ref-pattern>` call to read the selected remote branch tip and request refs.
-7. Matches request refs whose SHA equals the selected remote branch tip.
-8. Prints the matching PR/MR URL.
+6. If `-c` or `--create` is specified, outputs the create PR/MR URL directly and exits 0.
+7. Uses one `git ls-remote <remote> refs/heads/<current-branch> <request-ref-pattern>` call to read the selected remote branch tip and request refs.
+8. Matches request refs whose SHA equals the selected remote branch tip.
+9. Prints the matching PR/MR URL. If no matching PR/MR is found, prints the create PR/MR URL to stdout and exits non-zero with an error on stderr.
 
 ## Supported hosts
 
